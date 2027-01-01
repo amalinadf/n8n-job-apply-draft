@@ -25,7 +25,8 @@ File workflow siap import: [workflow-n8n-job-apply-draft.json](file:///Users/ama
 
 3. **Siapkan Google Sheet Tracker**
    - Buat 1 Google Sheet baru dengan nama tab **`Sheet1`** dan header baris 1 persis seperti ini:
-     `Tanggal` | `Perusahaan` | `Posisi` | `Email HR` | `Subjek` | `Bahasa` | `Link Lowongan` | `Status` | `Catatan`
+     `Tanggal` | `Perusahaan` | `Posisi` | `Email HR` | `Subjek` | `Link Lowongan` | `Status Apply` | `Lokasi` | `Jenis`
+   - *(Opsional)* Tambahkan Data Validation dropdown pada kolom `Status Apply` (`Apply`, `HR Interview`, `User interview`, `Reject`, `Offering`) dan `Jenis` (`Intern`, `Full Time`) untuk range `G2:G100` dan `I2:I100`.
    - Di node `Log ke Google Sheet`, pilih spreadsheet tersebut (mode **`From list`**) atau paste `Spreadsheet ID`-nya.
 
 4. **Masukkan File ID CV PDF kamu**
