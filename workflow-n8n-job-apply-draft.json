@@ -1,0 +1,476 @@
+{
+  "name": "Job Apply Auto Draft (Anti-Duplicate + CV)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Auto Draft Lamaran Kerja",
+        "formDescription": "Paste deskripsi lowongan dari LinkedIn. Sistem akan cek duplikat di Gmail (Sent & Drafts), menyusun email personal sesuai profilmu, melampirkan CV dari Google Drive, lalu menyimpannya sebagai DRAFT di Gmail.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Teks Lowongan (JD)",
+              "fieldType": "textarea",
+              "placeholder": "Copy-paste seluruh deskripsi pekerjaan / kriteria dari LinkedIn di sini...",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email HR (Opsional)",
+              "fieldType": "text",
+              "placeholder": "hr@perusahaan.com (kosongkan jika sudah ada di dalam teks JD)",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Link Lowongan (Opsional)",
+              "fieldType": "text",
+              "placeholder": "https://www.linkedin.com/jobs/view/...",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Catatan Tambahan (Opsional)",
+              "fieldType": "textarea",
+              "placeholder": "Misal: tekankan pengalaman React/Next.js, gunakan bahasa Inggris, atau format subjek wajib dari HR",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Cek & Buat Draft"
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Form Input Lowongan",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst jdText = String(input['Teks Lowongan (JD)'] || '').trim();\nlet emailHr = String(input['Email HR (Opsional)'] || '').trim().toLowerCase();\nconst jobLink = String(input['Link Lowongan (Opsional)'] || '').trim();\nconst notes = String(input['Catatan Tambahan (Opsional)'] || '').trim();\n\n// Jika kolom Email HR kosong, coba ekstrak otomatis dari teks JD\nif (!emailHr) {\n  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g;\n  const matches = jdText.match(emailRegex);\n  if (matches && matches.length > 0) {\n    // Ambil email unik pertama yang bukan email dummy/noreply\n    const filtered = matches\n      .map((e) => e.toLowerCase().trim())\n      .filter((e) => !e.includes('noreply') && !e.includes('no-reply') && !e.includes('example.com'));\n    if (filtered.length > 0) {\n      emailHr = filtered[0];\n    }\n  }\n}\n\nreturn [\n  {\n    json: {\n      jd_text: jdText,\n      email_hr: emailHr,\n      has_email: emailHr.length > 0,\n      job_link: jobLink,\n      notes,\n      submitted_at: new Date().toISOString()\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Normalize & Extract Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-email",
+              "leftValue": "={{ $json.has_email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Ada Email HR?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 5,
+        "simple": true,
+        "filters": {
+          "q": "=to:{{ $json.email_hr }} (in:sent OR in:drafts)"
+        }
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Cek Duplikat di Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [720, 200],
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst base = $('Normalize & Extract Email').first().json;\n\nconst matches = items\n  .map((item) => item.json)\n  .filter((m) => m && m.id);\n\nif (matches.length === 0) {\n  return [\n    {\n      json: {\n        ...base,\n        is_duplicate: false,\n        duplicate_status: 'none',\n        duplicate_summary: ''\n      }\n    }\n  ];\n}\n\nconst lines = matches.map((m) => {\n  const labels = Array.isArray(m.labelIds) ? m.labelIds : [];\n  const isSent = labels.includes('SENT');\n  const isDraft = labels.includes('DRAFT');\n  const status = isSent ? 'SUDAH TERKIRIM' : (isDraft ? 'MASIH DI DRAFT' : 'DITEMUKAN');\n  const subject = m.Subject || m.subject || '(tanpa subjek)';\n  const date = m.Date || m.date || m.internalDate || '';\n  return `- [${status}] Subjek: \"${subject}\"${date ? ` | Tanggal: ${date}` : ''}`;\n});\n\nreturn [\n  {\n    json: {\n      ...base,\n      is_duplicate: true,\n      duplicate_status: 'found',\n      duplicate_count: matches.length,\n      duplicate_summary: lines.join('\\n')\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Evaluasi Hasil Duplikat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-dup",
+              "leftValue": "={{ $json.is_duplicate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Sudah Pernah Kirim/Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1200, 200]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Duplikat Terdeteksi - Draft Tidak Dibuat",
+        "completionMessage": "=Alamat email {{ $json.email_hr }} sudah pernah ditemukan di Gmail kamu:\n\n{{ $json.duplicate_summary }}\n\nSupaya tidak double-apply, workflow berhenti otomatis. Silakan cek Gmail Sent/Drafts kamu terlebih dahulu.",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Stop - Info Duplikat",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [1460, 60]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "prof-name",
+              "name": "profile_nama_lengkap",
+              "value": "Amalina Dwi Firzanah",
+              "type": "string"
+            },
+            {
+              "id": "prof-email",
+              "name": "profile_email",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "prof-phone",
+              "name": "profile_no_hp",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "prof-linkedin",
+              "name": "profile_linkedin",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "prof-portfolio",
+              "name": "profile_portfolio",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "prof-summary",
+              "name": "profile_ringkasan_cv",
+              "value": "Nama: Amalina Dwi Firzanah\n- Sekitar 1 tahun pengalaman profesional sebagai Junior System Analyst di Fujitsu Indonesia, terlibat aktif dalam software testing & quality assurance: menyusun lebih dari 100 test cases dan test scripts, melakukan Unit Testing, Integration Functional Testing, Business Cycle Testing, dan Performance Testing, mendukung lebih dari 20 sesi User Acceptance Testing (UAT), mendokumentasikan & tracking lebih dari 200 software defects, serta berkolaborasi dengan developer dan tim project untuk memvalidasi requirements dan menyelesaikan functional issues.\n- Saat ini: QA IT Intern di PT Nose Herbalindo, fokus pada manual testing, functional testing, test case preparation, dan bug reporting.\n- Skill teknis: SQL, API testing menggunakan Postman, dan basic test automation menggunakan Cypress.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "My Profile (Ground Truth)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1460, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=DATA PELAMAR (FAKTA WAJIB - JANGAN MENGARANG DI LUAR INI):\n- Nama: {{ $json.profile_nama_lengkap }}\n- Email: {{ $json.profile_email || '(jangan tampilkan jika kosong)' }}\n- No HP: {{ $json.profile_no_hp || '(jangan tampilkan jika kosong)' }}\n- LinkedIn: {{ $json.profile_linkedin || '(jangan tampilkan jika kosong)' }}\n- Portfolio/GitHub: {{ $json.profile_portfolio || '(jangan tampilkan jika kosong)' }}\n- Ringkasan CV:\n{{ $json.profile_ringkasan_cv }}\n\nINPUT LOWONGAN:\n- Email HR yang terdeteksi: {{ $json.email_hr || '(kosong)' }}\n- Link lowongan: {{ $json.job_link || '(kosong)' }}\n- Catatan tambahan user: {{ $json.notes || '(tidak ada)' }}\n- Teks JD:\n{{ $json.jd_text }}\n\nTUGAS:\nSusun email lamaran kerja yang rapi, natural, dan profesional mengikuti struktur berikut:\n- Sapaan: \"Dear Recruitment Team,\" (atau \"Halo Tim Rekrutmen,\" jika JD Bahasa Indonesia).\n- Paragraf 1: Perkenalkan nama ({{ $json.profile_nama_lengkap }}), nyatakan ketertarikan pada posisi & nama perusahaan yang tepat dari JD. Highlight pengalaman ~1 tahun sebagai Junior System Analyst di Fujitsu Indonesia (100+ test cases/scripts, Unit/Integration Functional/Business Cycle/Performance Testing, 20+ sesi UAT, 200+ defects, kolaborasi dengan developer & project team) yang paling relevan dengan JD.\n- Paragraf 2: Highlight pengalaman saat ini sebagai QA IT Intern di PT Nose Herbalindo (manual testing, functional testing, test case preparation, bug reporting) serta skill yang relevan dengan kriteria JD (SQL, API testing dengan Postman, basic test automation dengan Cypress).\n- Paragraf 3 (penutup singkat): Sampaikan keyakinan dapat berkontribusi ke tim perusahaan, sebutkan CV terbaru sudah dilampirkan, dan apresiasi kesempatan untuk berdiskusi lebih lanjut.\n- Salam penutup: \"Best regards,<br>{{ $json.profile_nama_lengkap }}\" (atau \"Salam hangat,\" jika Bahasa Indonesia). Hanya cantumkan kontak/link (No HP, LinkedIn, Portfolio) jika nilainya tidak kosong.\n\nATURAN PENTING:\n1. Ikuti bahasa JD (English jika JD English, Bahasa Indonesia jika JD Indonesia).\n2. JANGAN pernah mengarang pengalaman, perusahaan, angka, atau skill di luar DATA PELAMAR.\n3. Jika di teks JD ada aturan format subjek wajib dari HR, ikuti aturan tersebut. Jika tidak, gunakan \"Application for [Role] - {{ $json.profile_nama_lengkap }}\" (atau \"Lamaran [Posisi] - {{ $json.profile_nama_lengkap }}\").\n4. Format body_html menggunakan HTML sederhana (<p>, <br>) dengan spasi paragraf yang rapi.\n5. Untuk field `to`: gunakan email HR yang terdeteksi. Jika tidak ada, isi string kosong \"\".",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "AI Generate Email Draft",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [1720, 320]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [1680, 560],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"to\": \"hr@perusahaan.com\",\n  \"company\": \"PT Contoh Teknologi\",\n  \"role\": \"Frontend Engineer\",\n  \"language\": \"id\",\n  \"subject\": \"Lamaran Frontend Engineer - Nama Lengkap Kamu\",\n  \"body_html\": \"<p>Halo Tim Rekrutmen,</p><p>...</p><p>Terima kasih atas waktunya.<br>Salam hangat,<br><b>Nama Lengkap Kamu</b><br>+62 8xx-xxxx-xxxx</p>\"\n}"
+      },
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [1880, 560]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_CV_GOOGLE_DRIVE_FILE_ID",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0012-4000-8000-000000000012",
+      "name": "Download CV (Google Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [2060, 320],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_GDRIVE_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('AI Generate Email Draft').item.json.output.subject }}",
+        "emailType": "html",
+        "message": "={{ $('AI Generate Email Draft').item.json.output.body_html }}",
+        "options": {
+          "sendTo": "={{ $('AI Generate Email Draft').item.json.output.to || $('Normalize & Extract Email').item.json.email_hr || '' }}",
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a1b2c3d4-0013-4000-8000-000000000013",
+      "name": "Gmail - Create Draft + CV",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [2300, 320],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Draft Gmail Berhasil Dibuat!",
+        "completionMessage": "=Draft lamaran sudah tersimpan di folder **Drafts** Gmail lengkap dengan lampiran CV.\n\n- **Perusahaan:** {{ $('AI Generate Email Draft').item.json.output.company }}\n- **Posisi:** {{ $('AI Generate Email Draft').item.json.output.role }}\n- **Kepada:** {{ $('AI Generate Email Draft').item.json.output.to || '(kosong - isi manual sebelum send)' }}\n- **Subjek:** {{ $('AI Generate Email Draft').item.json.output.subject }}\n\nSilakan buka Gmail → Drafts untuk review manual sebelum mengirim.",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0014-4000-8000-000000000014",
+      "name": "Selesai - Info Draft",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [2540, 320]
+    }
+  ],
+  "connections": {
+    "Form Input Lowongan": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Extract Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Extract Email": {
+      "main": [
+        [
+          {
+            "node": "Ada Email HR?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ada Email HR?": {
+      "main": [
+        [
+          {
+            "node": "Cek Duplikat di Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "My Profile (Ground Truth)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Duplikat di Gmail": {
+      "main": [
+        [
+          {
+            "node": "Evaluasi Hasil Duplikat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluasi Hasil Duplikat": {
+      "main": [
+        [
+          {
+            "node": "Sudah Pernah Kirim/Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sudah Pernah Kirim/Draft?": {
+      "main": [
+        [
+          {
+            "node": "Stop - Info Duplikat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "My Profile (Ground Truth)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "My Profile (Ground Truth)": {
+      "main": [
+        [
+          {
+            "node": "AI Generate Email Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Generate Email Draft",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Generate Email Draft",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Generate Email Draft": {
+      "main": [
+        [
+          {
+            "node": "Download CV (Google Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CV (Google Drive)": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Create Draft + CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Create Draft + CV": {
+      "main": [
+        [
+          {
+            "node": "Selesai - Info Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
