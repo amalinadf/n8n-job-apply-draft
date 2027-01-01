@@ -9,6 +9,7 @@ Workflow **n8n** untuk mengotomatiskan pembuatan **draft email lamaran kerja di 
 - **Anti-Double Apply (Gmail Check):** Otomatis mengecek `to:<email_hr> (in:sent OR in:drafts)` di Gmail. Jika email HR sudah pernah dikirim atau masih ada di Drafts, workflow berhenti dan menampilkan subjek + status email sebelumnya.
 - **AI Tailored Email (`gemini-3.5-flash-lite`):** Menyusun email sesuai kriteria JD dengan berpegang pada fakta profil/CV asli (`My Profile (Ground Truth)`) dan otomatis mengikuti bahasa JD (Indonesia / Inggris).
 - **Auto Attach CV:** Mengunduh file CV PDF terbaru dari Google Drive dan melampirkannya langsung ke Gmail Draft.
+- **Google Sheet Tracker:** Otomatis mencatat setiap draft lamaran (tanggal, perusahaan, posisi, email HR, subjek, bahasa, link lowongan, status, catatan) ke spreadsheet.
 
 ## Isi Repository
 - [`workflow-n8n-job-apply-draft.json`](./workflow-n8n-job-apply-draft.json) — File workflow n8n siap import.

@@ -307,16 +307,69 @@
     },
     {
       "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tanggal": "={{ $('Normalize & Extract Email').item.json.submitted_at }}",
+            "Perusahaan": "={{ $('AI Generate Email Draft').item.json.output.company }}",
+            "Posisi": "={{ $('AI Generate Email Draft').item.json.output.role }}",
+            "Email HR": "={{ $('AI Generate Email Draft').item.json.output.to || $('Normalize & Extract Email').item.json.email_hr || '' }}",
+            "Subjek": "={{ $('AI Generate Email Draft').item.json.output.subject }}",
+            "Bahasa": "={{ $('AI Generate Email Draft').item.json.output.language }}",
+            "Link Lowongan": "={{ $('Normalize & Extract Email').item.json.job_link || '' }}",
+            "Status": "Draft Dibuat",
+            "Catatan": "={{ $('Normalize & Extract Email').item.json.notes || '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Tanggal", "displayName": "Tanggal", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Perusahaan", "displayName": "Perusahaan", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Posisi", "displayName": "Posisi", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Email HR", "displayName": "Email HR", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Subjek", "displayName": "Subjek", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Bahasa", "displayName": "Bahasa", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Link Lowongan", "displayName": "Link Lowongan", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Catatan", "displayName": "Catatan", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0015-4000-8000-000000000015",
+      "name": "Log ke Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2540, 320],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
         "operation": "completion",
         "completionTitle": "Draft Gmail Berhasil Dibuat!",
-        "completionMessage": "=Draft lamaran sudah tersimpan di folder **Drafts** Gmail lengkap dengan lampiran CV.\n\n- **Perusahaan:** {{ $('AI Generate Email Draft').item.json.output.company }}\n- **Posisi:** {{ $('AI Generate Email Draft').item.json.output.role }}\n- **Kepada:** {{ $('AI Generate Email Draft').item.json.output.to || '(kosong - isi manual sebelum send)' }}\n- **Subjek:** {{ $('AI Generate Email Draft').item.json.output.subject }}\n\nSilakan buka Gmail → Drafts untuk review manual sebelum mengirim.",
+        "completionMessage": "=Draft lamaran sudah tersimpan di folder **Drafts** Gmail lengkap dengan lampiran CV.\n\n- **Perusahaan:** {{ $('AI Generate Email Draft').item.json.output.company }}\n- **Posisi:** {{ $('AI Generate Email Draft').item.json.output.role }}\n- **Kepada:** {{ $('AI Generate Email Draft').item.json.output.to || '(kosong - isi manual sebelum send)' }}\n- **Subjek:** {{ $('AI Generate Email Draft').item.json.output.subject }}\n- **Tracker:** Sudah dicatat ke Google Sheet\n\nSilakan buka Gmail → Drafts untuk review manual sebelum mengirim.",
         "options": {}
       },
       "id": "a1b2c3d4-0014-4000-8000-000000000014",
       "name": "Selesai - Info Draft",
       "type": "n8n-nodes-base.form",
       "typeVersion": 1,
-      "position": [2540, 320]
+      "position": [2780, 320]
     }
   ],
   "connections": {
@@ -456,6 +509,17 @@
       ]
     },
     "Gmail - Create Draft + CV": {
+      "main": [
+        [
+          {
+            "node": "Log ke Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log ke Google Sheet": {
       "main": [
         [
           {
